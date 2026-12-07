@@ -1,0 +1,34 @@
+[package]
+name = "qtmcoin-miner"
+version = "0.1.0"
+edition = "2021"
+license = "GPL-3.0-or-later"
+repository = "https://github.com/qtmcoin/qtmcoin-miner"
+description = "Standalone CPU miner for QTMCoin"
+
+[[bin]]
+name = "qtmcoin-miner"
+path = "src/main.rs"
+
+[dependencies]
+# PoW hashing
+sha3 = "0.10"
+
+# CLI
+clap = { version = "4", features = ["derive"] }
+
+# HTTP JSON-RPC client
+reqwest = { version = "0.12", features = ["json", "blocking"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+# Async runtime (for reqwest blocking under the hood)
+tokio = { version = "1", features = ["rt-multi-thread", "macros"] }
+
+# Graceful shutdown
+ctrlc = "3"
+
+# Utilities
+rand = "0.8"
+chrono = "0.4"
+num_cpus = "1"
