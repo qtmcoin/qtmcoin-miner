@@ -20,7 +20,7 @@ qtmcoin-miner --node http://127.0.0.1:9944 --threads 4
 A running QTMCoin node with mining enabled:
 
 ```bash
-qtmcoin-node --dev --mine
+qtmcoin-node --dev --base-path ./qtmcoin-data --mine
 ```
 
 The miner fetches work from the node's `mining_getWork` RPC and submits solutions via `mining_submitWork`.
