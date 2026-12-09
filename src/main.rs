@@ -387,3 +387,205 @@ mod hex {
             .collect()
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // ── compute_hash ────────────────────────────────────────────
+
+    #[test]
+    fn compute_hash_deterministic() {
+        let pre = [0u8; 32];
+        let h1 = compute_hash(&pre, 0);
+        let h2 = compute_hash(&pre, 0);
+        assert_eq!(h1, h2);
+    }
+
+    #[test]
+    fn compute_hash_different_nonce() {
+        let pre = [0u8; 32];
+        let h1 = compute_hash(&pre, 0);
+        let h2 = compute_hash(&pre, 1);
+        assert_ne!(h1, h2);
+    }
+
+    #[test]
+    fn compute_hash_different_prehash() {
+        let pre1 = [0u8; 32];
+        let mut pre2 = [0u8; 32];
+        pre2[0] = 1;
+        let h1 = compute_hash(&pre1, 42);
+        let h2 = compute_hash(&pre2, 42);
+        assert_ne!(h1, h2);
+    }
+
+    #[test]
+    fn compute_hash_known_vector() {
+        // Keccak256(32 zero bytes ++ 0u64 LE) is a known value
+        let pre = [0u8; 32];
+        let hash = compute_hash(&pre, 0);
+        // Verify it's 32 bytes and non-zero
+        assert_eq!(hash.len(), 32);
+        assert_ne!(hash, [0u8; 32]);
+    }
+
+    #[test]
+    fn compute_hash_max_nonce() {
+        let pre = [0xffu8; 32];
+        let hash = compute_hash(&pre, u64::MAX);
+        assert_eq!(hash.len(), 32);
+        assert_ne!(hash, [0u8; 32]);
+    }
+
+    // ── hash_meets_difficulty ────────────────────────────────────
+
+    #[test]
+    fn difficulty_zero_always_false() {
+        let hash = [0u8; 32]; // smallest possible hash
+        assert!(!hash_meets_difficulty(&hash, 0));
+    }
+
+    #[test]
+    fn difficulty_one_always_true() {
+        let hash = [0xffu8; 32]; // largest possible hash
+        assert!(hash_meets_difficulty(&hash, 1));
+    }
+
+    #[test]
+    fn all_zero_hash_meets_any_difficulty() {
+        let hash = [0u8; 32];
+        assert!(hash_meets_difficulty(&hash, 1));
+        assert!(hash_meets_difficulty(&hash, 1_000_000));
+        assert!(hash_meets_difficulty(&hash, u128::MAX));
+    }
+
+    #[test]
+    fn all_ff_hash_fails_high_difficulty() {
+        let hash = [0xffu8; 32];
+        assert!(!hash_meets_difficulty(&hash, 1_000_000));
+    }
+
+    #[test]
+    fn difficulty_two_half_range() {
+        // target = u128::MAX / 2 ≈ 0x7fff...
+        // hash starting with 0x00 should pass
+        let mut hash = [0u8; 32];
+        assert!(hash_meets_difficulty(&hash, 2));
+        // hash starting with 0xff should fail
+        hash[0] = 0xff;
+        assert!(!hash_meets_difficulty(&hash, 2));
+    }
+
+    #[test]
+    fn difficulty_max_u128() {
+        // target = u128::MAX / u128::MAX = 1, so only 0..=1 in top 16 bytes
+        let hash = [0u8; 32];
+        assert!(hash_meets_difficulty(&hash, u128::MAX));
+        let mut hash2 = [0u8; 32];
+        hash2[0] = 1; // 1 in MSB = huge number, should fail
+        assert!(!hash_meets_difficulty(&hash2, u128::MAX));
+    }
+
+    // ── format_hashrate ─────────────────────────────────────────
+
+    #[test]
+    fn format_zero() {
+        assert_eq!(format_hashrate(0), "0");
+    }
+
+    #[test]
+    fn format_small() {
+        assert_eq!(format_hashrate(123), "123");
+    }
+
+    #[test]
+    fn format_thousands() {
+        assert_eq!(format_hashrate(1_234), "1,234");
+    }
+
+    #[test]
+    fn format_millions() {
+        assert_eq!(format_hashrate(1_234_567), "1,234,567");
+    }
+
+    #[test]
+    fn format_exact_thousand() {
+        assert_eq!(format_hashrate(1000), "1,000");
+    }
+
+    // ── hex encode/decode ───────────────────────────────────────
+
+    #[test]
+    fn hex_roundtrip() {
+        let data = [0xde, 0xad, 0xbe, 0xef];
+        let encoded = hex::encode(&data);
+        assert_eq!(encoded, "deadbeef");
+        let decoded = hex::decode(&encoded).unwrap();
+        assert_eq!(decoded, data);
+    }
+
+    #[test]
+    fn hex_empty() {
+        assert_eq!(hex::encode(&[]), "");
+        assert_eq!(hex::decode("").unwrap(), Vec::<u8>::new());
+    }
+
+    #[test]
+    fn hex_all_bytes() {
+        let all: Vec<u8> = (0..=255).collect();
+        let encoded = hex::encode(&all);
+        let decoded = hex::decode(&encoded).unwrap();
+        assert_eq!(decoded, all);
+    }
+
+    #[test]
+    fn hex_decode_odd_length() {
+        assert!(hex::decode("abc").is_err());
+    }
+
+    #[test]
+    fn hex_decode_invalid_chars() {
+        assert!(hex::decode("zz").is_err());
+    }
+
+    #[test]
+    fn hex_32_bytes() {
+        let data = [0u8; 32];
+        let encoded = hex::encode(&data);
+        assert_eq!(encoded.len(), 64);
+        let decoded = hex::decode(&encoded).unwrap();
+        assert_eq!(decoded.len(), 32);
+    }
+
+    // ── Integration: mine then verify ───────────────────────────
+
+    #[test]
+    fn mine_and_verify() {
+        let pre_hash = [0x42u8; 32];
+        let difficulty: u128 = 1; // trivial
+        let mut found = false;
+        for nonce in 0..100 {
+            let hash = compute_hash(&pre_hash, nonce);
+            if hash_meets_difficulty(&hash, difficulty) {
+                found = true;
+                break;
+            }
+        }
+        assert!(found, "Should find a solution at difficulty 1");
+    }
+
+    #[test]
+    fn nonce_hex_format() {
+        let nonce: u64 = 0xDEADBEEF;
+        let hex_str = format!("0x{:016x}", nonce);
+        assert_eq!(hex_str, "0x00000000deadbeef");
+    }
+
+    #[test]
+    fn nonce_hex_max() {
+        let nonce: u64 = u64::MAX;
+        let hex_str = format!("0x{:016x}", nonce);
+        assert_eq!(hex_str, "0xffffffffffffffff");
+    }
+}
