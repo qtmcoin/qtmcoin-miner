@@ -47,7 +47,10 @@ fn compute_hash(pre_hash: &[u8; 32], nonce: u64) -> [u8; 32] {
 /// Check if hash meets difficulty target.
 /// hash (big-endian u256) must be <= 2^256 / difficulty.
 fn hash_meets_difficulty(hash: &[u8; 32], difficulty: u128) -> bool {
-    if difficulty <= 1 {
+    if difficulty == 0 {
+        return false;
+    }
+    if difficulty == 1 {
         return true;
     }
     let target = u128::MAX / difficulty;
@@ -148,10 +151,11 @@ fn submit_work(
     work_hash: &[u8; 32],
 ) -> Result<bool, String> {
     let hash_hex = format!("0x{}", hex::encode(work_hash));
+    let nonce_hex = format!("0x{:016x}", nonce);
     let req = RpcRequest {
         jsonrpc: "2.0",
         method: "mining_submitWork",
-        params: serde_json::json!([nonce, hash_hex]),
+        params: serde_json::json!([nonce_hex, hash_hex]),
         id: 2,
     };
 
